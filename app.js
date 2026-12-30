@@ -67,9 +67,45 @@ var WHOLESALE_RULE='seis-por-grupo-v1';
 var wholesaleActive=!!(!GATED&&IL.SET&&IL.SET.wholesale_cart_rule===WHOLESALE_RULE);
 (function(){
   var header=$('hd');
-  if(!header||IL.PREVIEW||!wholesaleActive||IL.SET.wholesale_notice_rule!==WHOLESALE_RULE)return;
-  var notice=document.createElement('div');notice.className='store-announcement';notice.setAttribute('role','region');notice.setAttribute('aria-label','Aviso da loja');
-  notice.textContent='Atacado a partir de 6 peças comuns, em itens selecionados';
+  if(!header)return;
+  var settings=IL.SET||{},messages=[];
+  try{
+    var configured=JSON.parse(settings.announcement_messages||'[]');
+    if(Array.isArray(configured))messages=configured.filter(function(text){return typeof text==='string'&&text.trim()}).slice(0,3);
+  }catch(e){}
+  if(!messages.length){
+    messages=[!IL.PREVIEW&&wholesaleActive&&settings.wholesale_notice_rule===WHOLESALE_RULE
+      ?'Atacado a partir de 6 peças comuns, em itens selecionados'
+      :'Império Lucena Acessórios'];
+  }
+  var notice=document.createElement('div');notice.className='store-announcement';
+  notice.setAttribute('role','region');notice.setAttribute('aria-label','Anúncios da loja');
+  var track=document.createElement('div');track.className='store-announcement-track';
+  var slides=messages.map(function(text){
+    var slide=document.createElement('span');slide.textContent=text;track.append(slide);return slide;
+  });
+  notice.append(track);
+  var current=0,timer;
+  function show(){
+    slides.forEach(function(slide,index){
+      slide.classList.toggle('on',index===current);
+      slide.setAttribute('aria-hidden',String(index!==current));
+    });
+  }
+  show();
+  if(slides.length>1){
+    var toggle=document.createElement('button');
+    toggle.type='button';toggle.className='store-announcement-toggle';
+    function start(){
+      timer=setInterval(function(){current=(current+1)%slides.length;show()},5000);
+      toggle.textContent='Ⅱ';toggle.setAttribute('aria-label','Pausar anúncios');
+    }
+    toggle.onclick=function(){
+      if(timer){clearInterval(timer);timer=null;toggle.textContent='▶';toggle.setAttribute('aria-label','Retomar anúncios')}
+      else start();
+    };
+    notice.append(toggle);start();
+  }
   header.prepend(notice);
   function resize(){document.documentElement.style.setProperty('--store-announcement-height',notice.getBoundingClientRect().height+'px')}
   resize();if(window.ResizeObserver)new ResizeObserver(resize).observe(notice);else window.addEventListener('resize',resize);

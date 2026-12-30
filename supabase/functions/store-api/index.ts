@@ -4,7 +4,7 @@ const catalog = new Map([
   ['categories','select=*&order=sort.asc'],
   ['products','select=*&active=eq.true'],
   ['banners','select=*&active=eq.true&order=sort.asc'],
-  ['settings','select=key,value&key=in.(store_name,whatsapp,instagram,preview_mode,show_featured,show_best,freight_estimate_enabled,wholesale_cart_rule,wholesale_notice_rule)']
+  ['settings','select=key,value&key=in.(store_name,whatsapp,instagram,preview_mode,show_featured,show_best,freight_estimate_enabled,wholesale_cart_rule,wholesale_notice_rule,announcement_messages)']
 ]);
 const shopping = new Set(['quote_wholesale_cart','place_order','place_order_with_quote']);
 const staff = new Set(['is_admin','inventory_valuation_rows','confirm_order','save_product_prices','save_product_with_cost','save_product_with_variants']);

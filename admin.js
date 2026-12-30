@@ -984,6 +984,14 @@ function catEditor(id){
 }
 
 /* ================= LOJA / CONFIG ================= */
+function announcementInputs(){
+  var messages=[];
+  try{var saved=JSON.parse(S.sets.announcement_messages||'[]');if(Array.isArray(saved))messages=saved}catch(e){}
+  return [0,1,2].map(function(index){
+    var id='announcement'+index;
+    return '<div class="field"><label for="'+id+'">Mensagem '+(index+1)+'</label><input id="'+id+'" maxlength="120" value="'+esc(messages[index]||'')+'"></div>';
+  }).join('');
+}
 function shopHtml(){
   var st=S.sets;
   return '<div class="sechead"><h2>Minha loja</h2></div>'+
@@ -998,6 +1006,8 @@ function shopHtml(){
   '<label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);margin-bottom:10px"><span class="sw"><input type="checkbox" id="ssf"'+(st.show_featured!=='0'?' checked':'')+'><i></i></span>Mostrar "Destaques da vitrine"</label>'+
   '<label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink)"><span class="sw"><input type="checkbox" id="ssb"'+(st.show_best!=='0'?' checked':'')+'><i></i></span>Mostrar "Mais vendidos"</label></div>'+
   '<button class="btn gold full" id="ssave">Salvar configurações</button></div>'+
+  '<div class="card"><h3>Barra de anúncios</h3><p class="hint">Até três mensagens, de 120 caracteres cada. Campos vazios ficam fora da rotação. Se todos estiverem vazios, a loja usa o aviso padrão.</p>'+
+  announcementInputs()+'<button class="btn gold full" id="saveAnnouncements">Salvar anúncios</button></div>'+
   '<div class="card"><h3 style="font-size:16px;margin-bottom:10px">Minha conta</h3>'+
   '<div class="t2" style="margin-bottom:12px">Logada como <b>'+esc(S.session.user.email||'')+'</b></div>'+
   '<div class="frow"><div class="field"><label>Nova senha</label><input id="snw" type="password" autocomplete="new-password" minlength="15"></div>'+
@@ -1007,6 +1017,18 @@ function shopHtml(){
   '<div class="card"><button class="btn danger full" id="sout">Sair do painel</button></div>';
 }
 function wireShop(){
+  $('saveAnnouncements').onclick=async function(){
+    var messages=[0,1,2].map(function(index){return $('announcement'+index).value.trim()}).filter(Boolean);
+    if(messages.some(function(text){return text.length>120})){toast('Cada mensagem deve ter até 120 caracteres.',true);return}
+    var button=this,value=JSON.stringify(messages);
+    button.disabled=true;
+    try{
+      var result=await sb.from('settings').upsert([{key:'announcement_messages',value:value}]);
+      if(result.error)throw result.error;
+      if(button.isConnected){S.sets.announcement_messages=value;toast('Anúncios salvos.')}
+    }catch(e){if(button.isConnected)toast('Não consegui salvar os anúncios. Tente novamente.',true)}
+    finally{button.disabled=false}
+  };
   $('ssave').onclick=async function(){
     var wa=$('swa').value.replace(/\D/g,'');
     if(wa.length<12){toast('WhatsApp incompleto (use DDI+DDD+número)',true);return}

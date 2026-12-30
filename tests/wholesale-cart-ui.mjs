@@ -24,7 +24,7 @@ const products=[
 const prices=[29.9,24.9,49.9,54.9];
 const fake=String.raw`(function(){
  const s=window.demo;window.ILSB={url:'https://wholesale-demo.invalid',createClient(){return window.supabase.createClient(this.url,'demo')}};
- function from(table){return {single:false,abortSignal(){return this},select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(s.tables[table]?.[0]||null):s.tables[table]||[],error:null}).then(resolve,reject)}}}
+ function from(table){return {single:false,upsert(rows){sessionStorage.setItem("demo-announcements",rows[0].value);return Promise.resolve({error:null})},abortSignal(){return this},select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(s.tables[table]?.[0]||null):s.tables[table]||[],error:null}).then(resolve,reject)}}}
  function quote(lines){const sizes={aneis:0,riviera:0};
   lines.forEach(line=>{const p=s.tables.products.find(it=>it.id===line.product_id);sizes[p.category_id]+=line.qty});
   const items=lines.map(line=>{const p=s.tables.products.find(it=>it.id===line.product_id),wholesale=s.tables.product_wholesale_prices.find(it=>it.product_id===line.product_id)?.price;
@@ -46,7 +46,7 @@ try{
 for(const width of [390,1440]){
  const context=await browser.newContext({viewport:{width,height:width===390?844:960},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'});
  const fixture={tables:{categories:[{id:'aneis',name:'Anéis'},{id:'riviera',name:'Riviera'}],products,product_wholesale_prices:products.map((p,i)=>({product_id:p.id,price:prices[i]})),product_costs:[],banners:[],orders:[],settings:[{key:'variant_stock_editor',value:'1'},{key:'preview_mode',value:'0'},{key:'whatsapp',value:'5500000000000'},{key:'wholesale_cart_rule',value:'seis-por-grupo-v1'},{key:'wholesale_notice_rule',value:'seis-por-grupo-v1'}]},calls:[]};
- await context.addInitScript(data=>{window.demo=data},fixture);
+ await context.addInitScript(data=>{window.demo=data;const saved=sessionStorage.getItem('demo-announcements');if(saved)data.tables.settings.push({key:'announcement_messages',value:saved})},fixture);
  await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.pathname==='/store-client.js')return route.fulfill({body:fake,contentType:'application/javascript'});if(u.origin===base)return route.continue();return route.abort()});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const shot=async name=>{if(shots)await page.screenshot({path:`${shots}/${name}-${width}.png`,animations:'disabled'})};
@@ -83,7 +83,26 @@ for(const width of [390,1440]){
  await page.locator('#pp').evaluate(el=>el.scrollIntoView({block:'center'}));await shot('painel');
  await page.locator('#psave').click();await page.waitForFunction(()=>window.demo.calls.some(c=>c.name==='save_product_prices'));
  const save=await page.evaluate(()=>window.demo.calls.find(c=>c.name==='save_product_prices').args);
- assert.equal(save.p_product.price,42.5);assert.equal(save.p_wholesale,31.25);assert.deepEqual(errors,[]);await context.close();
+ assert.equal(save.p_product.price,42.5);assert.equal(save.p_wholesale,31.25);await page.locator('[data-tab=loja]').click();
+ await page.locator('#announcement0').fill('Primeiro & especial');
+ await page.locator('#announcement1').fill('Segunda mensagem');
+ await page.locator('#announcement2').fill('Terceira mensagem');
+ await page.locator('#saveAnnouncements').click();
+ await page.waitForFunction(()=>sessionStorage.getItem('demo-announcements')!==null);
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('demo-announcements'))),['Primeiro & especial','Segunda mensagem','Terceira mensagem']);
+ await page.clock.install();
+ await page.goto(base+'/produtos/');
+ const active=page.locator('.store-announcement-track .on');
+ await active.getByText('Primeiro & especial',{exact:true}).waitFor();
+ for(const text of ['Segunda mensagem','Terceira mensagem','Primeiro & especial']){
+   await page.clock.runFor(5000);
+   assert.equal(await active.textContent(),text);
+ }
+ await page.getByRole('button',{name:'Pausar anúncios'}).click();
+ await page.clock.runFor(5000);assert.equal(await active.textContent(),'Primeiro & especial');
+ await page.getByRole('button',{name:'Retomar anúncios'}).click();
+ await page.clock.runFor(5000);assert.equal(await active.textContent(),'Segunda mensagem');
+ assert.deepEqual(errors,[]);await context.close();
  }
  console.log('Chromium 390/1440: faixa, 5+1 sem desconto, comuns misturadas e Rivieras separadas, falha/atualização de orçamento, WhatsApp e edição dos dois preços. Todas as chamadas de pedido e edição simuladas.');
 }finally{await browser.close();local.closeAllConnections();local.close()}
