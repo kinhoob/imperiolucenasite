@@ -1,3 +1,7 @@
 # Public checkout (no customer account required). The function has its own closed-by-default configuration and quota.
 [functions.freight-estimate]
 verify_jwt = false
+
+# Public catalog and checkout. Auth and RLS enforce access to admin operations.
+[functions.store-api]
+verify_jwt = false

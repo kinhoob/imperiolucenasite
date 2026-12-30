@@ -1,0 +1,6 @@
+exclude:
+  - supabase
+  - tests
+  - docs
+  - README.md
+  - supabase-config.js

@@ -15,9 +15,9 @@ A loja estática é publicada pelo GitHub Pages. O Supabase armazena catálogo, 
 
 3. Execute `20261216120000_validated_orders.sql` e `20261216120100_remove_direct_order_insert.sql`, nessa ordem. A migração que remove a inserção direta exige que a vitrine já use a função `place_order`.
 4. Depois das duas migrações de pedidos, execute `20261216045300_sales_count.sql`. Para esta restauração, a ordem é intencional: a migração de validação também redefine `confirm_order`; rodar a de contagem por último mantém o incremento de vendas, além da baixa de estoque. Não reaplique esse passo em produção sem verificar o histórico e a definição atual da função.
-5. No projeto novo, execute em sequência `20261218213000_freight_estimate_quota.sql`, `20261222041800_private_inventory_costs.sql`, `20261222153000_variant_stock.sql` e `20261222204415_catalog_category_index_and_quota_policy.sql`. Confira a [configuração do frete](docs/frete-estimado.md) e o [roteiro de validação das variações](docs/variant-stock-rollout.md). Mantenha os custos em `product_costs` e restaure-os após os produtos correspondentes.
+5. No projeto novo, execute em sequência `20261218213000_freight_estimate_quota.sql`, `20261222041800_private_inventory_costs.sql`, `20261222153000_variant_stock.sql`, `20261222204415_catalog_category_index_and_quota_policy.sql`, `20261223133500_wholesale_cart.sql`, `20261229141037_wholesale_cart_invoker_api.sql` e `20261230072444_restrict_storefront_privileges.sql`. Confira a [configuração do frete](docs/frete-estimado.md) e o [roteiro de validação das variações](docs/variant-stock-rollout.md). Mantenha os custos em `product_costs` e restaure-os após os produtos correspondentes.
 6. Restaure os dados do catálogo e as configurações. Cadastre as categorias antes dos produtos. Restaure as imagens enviadas no bucket `produtos` e ajuste URLs que apontem para o projeto anterior. Mantenha `preview_mode` em `1` até conferir a loja.
-7. Atualize `supabase-config.js` com a URL e a chave pública do projeto novo. Confirme o login, a leitura da vitrine e o fluxo de pedidos antes de liberar o envio.
+7. Atualize o endereço do projeto em `store-client.js` e em connect-src no HTML. Publique as funções store-api e freight-estimate antes da vitrine. Confirme o login, a leitura da vitrine e o fluxo de pedidos antes de liberar o envio.
 
 Em produção, aplique apenas migrações pendentes. Guarde os backups do banco e do bucket fora do repositório, com acesso restrito.
 
@@ -30,3 +30,11 @@ O estoque disponível é revalidado e baixado quando a loja confirma o pedido. P
 ## Imagens do site
 
 As imagens do projeto ficam em `assets/`. O arquivo `images.js` associa as chaves usadas pelo catálogo e pelo painel aos arquivos. Fotos enviadas pelo painel continuam no bucket `produtos`.
+
+## Acesso da loja ao Supabase
+
+O Pages hospeda apenas arquivos estáticos. Não inclua chaves no HTML, no JavaScript ou em variáveis do build que sejam gravadas nesses arquivos. A URL de store-api é pública. A função usa SUPABASE_URL e SUPABASE_PUBLISHABLE_KEYS do ambiente do Supabase, com alternativa SUPABASE_ANON_KEY. Nunca use credenciais administrativas para esse tráfego.
+
+Para um novo domínio atualize também a origem permitida nas duas funções. Mantenha o esquema private fora da API e o cadastro público desativado. O navegador envia o token da própria sessão nas operações autenticadas. O Supabase valida o token e aplica as políticas RLS. A restrição de origem controla o navegador e não autentica clientes. Preserve os limites de autenticação e monitore o volume de requisições das funções.
+
+Para restaurar uma cópia, confirme o login, uma cotação e o envio de fotos em ambiente isolado. Não execute migrações já registradas. Os testes de interface usam credenciais fictícias.

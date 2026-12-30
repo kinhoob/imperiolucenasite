@@ -23,7 +23,7 @@ const products=[
 ].map(({wholesale_price,...p})=>({...p,opts:[],images:[],active:true,description:'Demonstração da loja. Sem pedidos reais.',updated_at:'2026-12-23T13:00:00Z'}));
 const prices=[29.9,24.9,49.9,54.9];
 const fake=String.raw`(function(){
- const s=window.demo;window.ILSB={url:'https://wholesale-demo.invalid',key:'demo'};
+ const s=window.demo;window.ILSB={url:'https://wholesale-demo.invalid',createClient(){return window.supabase.createClient(this.url,'demo')}};
  function from(table){return {single:false,select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(s.tables[table]?.[0]||null):s.tables[table]||[],error:null}).then(resolve,reject)}}}
  function quote(lines){const sizes={aneis:0,riviera:0};
   lines.forEach(line=>{const p=s.tables.products.find(it=>it.id===line.product_id);sizes[p.category_id]+=line.qty});
@@ -47,7 +47,7 @@ for(const width of [390,1440]){
  const context=await browser.newContext({viewport:{width,height:width===390?844:960},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'});
  const fixture={tables:{categories:[{id:'aneis',name:'Anéis'},{id:'riviera',name:'Riviera'}],products,product_wholesale_prices:products.map((p,i)=>({product_id:p.id,price:prices[i]})),product_costs:[],banners:[],orders:[],settings:[{key:'variant_stock_editor',value:'1'},{key:'preview_mode',value:'0'},{key:'whatsapp',value:'5500000000000'},{key:'wholesale_cart_rule',value:'seis-por-grupo-v1'},{key:'wholesale_notice_rule',value:'seis-por-grupo-v1'}]},calls:[]};
  await context.addInitScript(data=>{window.demo=data},fixture);
- await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.pathname==='/supabase-config.js')return route.fulfill({body:fake,contentType:'application/javascript'});if(u.origin===base)return route.continue();return route.abort()});
+ await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.pathname==='/store-client.js')return route.fulfill({body:fake,contentType:'application/javascript'});if(u.origin===base)return route.continue();return route.abort()});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const shot=async name=>{if(shots)await page.screenshot({path:`${shots}/${name}-${width}.png`,animations:'disabled'})};
  const bag=async quantities=>{await page.evaluate(items=>localStorage.setItem('il_cart',JSON.stringify(items)),quantities);await page.reload();await page.locator('#bagbtn').click()};

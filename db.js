@@ -3,8 +3,8 @@
 window.ILReady=(function(){
 "use strict";
 var cfg=window.ILSB;
-if(!cfg||!cfg.url||!cfg.key||!window.supabase||!window.supabase.createClient)return Promise.resolve('local');
-var sb=window.supabase.createClient(cfg.url,cfg.key);
+if(!cfg||!cfg.url||!cfg.createClient||!window.supabase||!window.supabase.createClient)return Promise.resolve('local');
+var sb=cfg.createClient();
 window.ILDB=sb;
 var NO=['01','02','03','04','05','06'];
 var load=(async function(){
@@ -45,6 +45,6 @@ var load=(async function(){
   if((!IL.PREVIEW||IL.ADMIN)&&S.whatsapp)IL.WA=String(S.whatsapp).replace(/\D/g,'');
   return 'db';
 })();
-var timeout=new Promise(function(res){setTimeout(function(){res('local')},6000)});
+var timeout=new Promise(function(res){setTimeout(function(){res('local')},10000)});
 return Promise.race([load,timeout]).catch(function(){return 'local'});
 })();

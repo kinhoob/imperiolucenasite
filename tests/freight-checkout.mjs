@@ -18,7 +18,9 @@ const server = createServer(async (req,res) => {
   const filename = path.resolve(root, routes[pathname] ?? `.${pathname}`);
   if (!filename.startsWith(root)) return res.writeHead(403).end();
   try {
-    const source = await readFile(filename, path.extname(filename) === '.html' ? 'utf8' : undefined);
+    let source = await readFile(filename, path.extname(filename) === '.html' ? 'utf8' : undefined);
+    // The fixture uses a local SDK build and a synthetic host.
+    if(typeof source==='string')source=source.replace('https://ccuzmxllrhbudhabtdow.supabase.co/functions/v1/','https://frete-demo.invalid').replace(/ crossorigin="anonymous" integrity="[^"]+"/g,'');
     return res.writeHead(200, {'Content-Type':types[path.extname(filename)]??'text/plain'}).end(source);
   } catch { res.writeHead(404).end(); }
 });
@@ -27,7 +29,7 @@ const url = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const item = {id:'fixture',category_id:'riviera',name:'Peça de demonstração',description:'Apenas para testes',price:32,promo_price:28,stock:5,opts:[]};
 const unknown = {...item,id:'unpriced',name:'Peça sem preço',price:null,promo_price:null};
-const config = 'window.ILSB={url:"https://frete-demo.invalid",key:"fake-browser-key"}';
+const config = 'window.ILSB={url:"https://frete-demo.invalid",createClient(){return window.supabase.createClient(this.url,"fake-browser-key")}}';
 const errors = [], estimates = [], orders = [];
 let enabled = true;
 let responseCase = 'success';
@@ -36,7 +38,7 @@ await context.addInitScript((name) => localStorage.setItem('il_cart',JSON.string
 await context.route('**/*', async route => {
   const req = route.request();
   const { origin, pathname } = new URL(req.url());
-  if (pathname === '/supabase-config.js') return route.fulfill({ body:config,contentType:'application/javascript' });
+  if (pathname === '/store-client.js') return route.fulfill({ body:config,contentType:'application/javascript' });
   if (origin === url) return route.continue();
   if (pathname.includes('/dist/umd/supabase.min.js')) return route.fulfill({ path:sdk,contentType:'application/javascript' });
   if (origin !== 'https://frete-demo.invalid') return route.abort();

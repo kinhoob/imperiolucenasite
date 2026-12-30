@@ -3,7 +3,7 @@
    Tudo salvo no banco (Supabase); a vitrine lê de lá em tempo real. */
 (function(){
 "use strict";
-var sb=window.supabase.createClient(window.ILSB.url,window.ILSB.key);
+var sb=window.ILSB.createClient();
 var MI=window.MI||{};
 
 /* ---------- helpers ---------- */
@@ -132,7 +132,7 @@ async function renderTab(){
       else if(S.tab==='categorias'){v.innerHTML=catsHtml();wireCats()}
       else if(S.tab==='loja'){v.innerHTML=shopHtml();wireShop()}
     }
-  }catch(e){v.innerHTML='<div class="empty">Não consegui carregar agora.<br><button class="btn ghost sm" style="margin-top:12px" onclick="location.reload()">Tentar de novo</button></div>'}
+  }catch(e){v.innerHTML='<div class="empty">Não consegui carregar agora.<br><button class="btn ghost sm" style="margin-top:12px" id="reloadPanel">Tentar de novo</button></div>';v.querySelector('#reloadPanel').onclick=()=>location.reload()}
   if(S.tab!=='pedidos')refreshBadge();
 }
 

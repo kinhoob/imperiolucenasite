@@ -21,7 +21,7 @@ const colors=[{id:a,label:'Letra A / Dourado',qty:2,photos:['aneis-par','aneis-b
 const catalog=[{id:'ring',category_id:'aneis',name:'Anel de inicial',description:'Dados de demonstração',price:24.9,stock:3,active:true,img:'aneis-bandeja',featured:1,opts:[{k:'lt',t:'letters',l:'Letra',req:1}],variant_stock:colors,updated_at:'2026-12-22T15:30:00Z'},{id:'old',category_id:'aneis',name:'Anel clássico',price:14,stock:5,img:'coracao',active:true,opts:[{k:'lt',t:'letters',l:'Letra',req:1}],updated_at:'2026-12-22T15:30:00Z'}];
 const fakeSetup=String.raw`
 (function(){const states=window.demo;
- window.ILSB={url:'https://demovariants.supabase.co',key:'demo'};
+ window.ILSB={url:'https://demovariants.supabase.co',createClient(){return window.supabase.createClient(this.url,'demo')}};
  function q(t){const chain={single:false,select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(states.tables[t]?.[0]||null):states.tables[t]||[],error:null}).then(resolve,reject)}};return chain;}
  window.supabase={createClient(){return {auth:{getSession:async()=>({data:{session:{user:{email:'demo@example.invalid'}}}}),onAuthStateChange(){}},from:q,
  rpc(name,args){states.calls.push({name,args});if(name==='save_product_with_variants'){const p=states.tables.products.find(p=>p.id===args.p_product.id);Object.assign(p,args.p_product,{variant_stock:args.p_variants,stock:args.p_variants.reduce((s,v)=>s+v.qty,0)});return Promise.resolve({data:null,error:null})}
@@ -35,7 +35,7 @@ for(const width of [320,390,900,1440]){
  const init={tables:{categories:[{id:'aneis',name:'Anéis'}],products:catalog,banners:[],orders:[],product_costs:[{unit_cost:'7.25'}],settings:[{key:'variant_stock_editor',value:'1'},{key:'preview_mode',value:'0'},{key:'whatsapp',value:'5500000000000'}]},calls:[],upload:[]};
  await context.addInitScript(value=>{window.demo=value},init);
  const resized=await readFile(path.join(root,'assets/aneis-par.jpg'));
- await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.pathname==='/supabase-config.js')return route.fulfill({body:fakeSetup,contentType:'application/javascript'});if(u.origin===base)return route.continue();if(u.origin==='https://demovariants.supabase.co')return route.fulfill({body:resized,contentType:'image/jpeg'});return route.abort()});
+ await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.pathname==='/store-client.js')return route.fulfill({body:fakeSetup,contentType:'application/javascript'});if(u.origin===base)return route.continue();if(u.origin==='https://demovariants.supabase.co')return route.fulfill({body:resized,contentType:'image/jpeg'});return route.abort()});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const shot=async name=>{if(screenshots&&(width===390||width===1440)){await page.locator('#toast.on').waitFor({state:'hidden'});await page.screenshot({path:`${screenshots}/${name}-${width}.png`,animations:'disabled'})}};
  await page.goto(base+'/produtos/');const card=page.locator('[data-open="ring"]').first();await card.click();
