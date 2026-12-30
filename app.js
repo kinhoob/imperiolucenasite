@@ -88,18 +88,9 @@ var wholesaleActive=!!(!GATED&&IL.SET&&IL.SET.wholesale_cart_rule===WHOLESALE_RU
   });
   track.append(group);viewport.append(track);notice.append(viewport);
 
-  var toggle=document.createElement('button');
-  toggle.type='button';toggle.className='store-announcement-toggle';
-  var stationary=reduce,paused=reduce,span=0,count=1;
-  function controls(){
-    notice.classList.toggle('is-static',stationary);
-    notice.classList.toggle('is-paused',paused);
-    toggle.textContent=paused?'▶':'Ⅱ';
-    toggle.setAttribute('aria-label',paused?'Retomar anúncios':'Pausar anúncios');
-  }
+  var span=0,count=1;
   function resize(){
     document.documentElement.style.setProperty('--store-announcement-height',notice.getBoundingClientRect().height+'px');
-    if(stationary)return;
     var width=group.getBoundingClientRect().width;
     if(!width)return;
     var needed=Math.max(2,Math.ceil(viewport.clientWidth/width)+1);
@@ -113,8 +104,7 @@ var wholesaleActive=!!(!GATED&&IL.SET&&IL.SET.wholesale_cart_rule===WHOLESALE_RU
       track.style.setProperty('--announcement-duration',width/48+'s');
     }
   }
-  toggle.onclick=function(){stationary=false;paused=!paused;controls();resize()};
-  notice.append(toggle);controls();header.prepend(notice);
+  header.prepend(notice);
   resize();
   if(window.ResizeObserver){var watch=new ResizeObserver(resize);watch.observe(viewport);watch.observe(group)}
   else{window.addEventListener('resize',resize);if(document.fonts)document.fonts.ready.then(resize)}

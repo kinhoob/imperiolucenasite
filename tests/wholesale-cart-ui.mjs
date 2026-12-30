@@ -56,7 +56,7 @@ for(const width of [390,1440]){
  const total=()=>page.locator('.cart-summary strong').innerText();
  const priced=async expected=>{await page.locator('.cart-summary strong').filter({hasText:expected}).waitFor();assert.equal(await total(),expected);assert.equal(await page.locator('#send').isEnabled(),true)};
  await page.goto(base+'/produtos/');
- await page.locator('.store-announcement').getByText('Atacado a partir de 6 peças',{exact:false}).waitFor();
+ await page.locator('.store-announcement-group').first().getByText('Atacado a partir de 6 peças',{exact:false}).waitFor();
  const h=await page.locator('.store-announcement').boundingBox();assert.equal(h.y,0);assert.equal(h.width,width);assert.ok(h.height<=55);
  await shot('faixa');
  await bag(counts(3,2,1,0));await priced('R$ 254,40');assert.equal(await tags(),0);assert.equal(await page.locator('#wholesaleAverage').isHidden(),true);
@@ -94,8 +94,8 @@ for(const width of [390,1440]){
  const marquee=page.locator('.store-announcement-track');
  const items=marquee.locator('.store-announcement-group').first().locator('span');
  assert.deepEqual(await items.allTextContents(),['Primeiro & especial','Segunda mensagem','Terceira mensagem']);
- assert.equal(await marquee.evaluate(el=>getComputedStyle(el).animationName),'none');
- await page.getByRole('button',{name:'Retomar anúncios'}).click();
+ assert.equal(await marquee.evaluate(el=>getComputedStyle(el).animationPlayState),'running');
+ assert.equal(await page.locator('.store-announcement button').count(),0);
  async function checkLoop(groupSize){
    const state=await marquee.evaluate(el=>{
      const animation=el.getAnimations()[0],first=el.firstElementChild,width=first.getBoundingClientRect().width;
@@ -112,14 +112,13 @@ for(const width of [390,1440]){
    assert.ok(Math.abs(state.middle+state.width/2)<2);
  }
  await checkLoop(3);
- await page.getByRole('button',{name:'Pausar anúncios'}).click();
- assert.equal(await marquee.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
  await page.evaluate(()=>sessionStorage.setItem('demo-announcements',JSON.stringify(['Mensagem única'])));
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.reload();
  await marquee.locator('.store-announcement-group').first().getByText('Mensagem única',{exact:true}).waitFor();
  assert.equal(await marquee.evaluate(el=>getComputedStyle(el).animationPlayState),'running');
  await checkLoop(1);
+ assert.equal(await page.locator('.store-announcement button').count(),0);
  assert.deepEqual(errors,[]);await context.close();
  }
  console.log('Chromium 390/1440: faixa, 5+1 sem desconto, comuns misturadas e Rivieras separadas, falha/atualização de orçamento, WhatsApp e edição dos dois preços. Todas as chamadas de pedido e edição simuladas.');

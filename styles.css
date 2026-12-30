@@ -532,13 +532,7 @@ body{margin-top:var(--store-announcement-height,0px)}
 .store-announcement-viewport{flex:1;min-width:0;overflow:hidden}
 .store-announcement-track{display:flex;width:max-content;animation:store-announcements-scroll var(--announcement-duration,15s) linear infinite}
 .store-announcement-group{display:flex;flex:none;align-items:center;gap:4rem;padding-inline-end:4rem;white-space:nowrap}
-.store-announcement.is-paused .store-announcement-track{animation-play-state:paused}
-.store-announcement.is-static .store-announcement-track{width:100%;animation:none}
-.store-announcement.is-static .store-announcement-group{flex:1;gap:4px 16px;justify-content:center;flex-wrap:wrap;padding:0;white-space:normal}
-.store-announcement.is-static .store-announcement-group[aria-hidden=true]{display:none}
 @keyframes store-announcements-scroll{to{transform:translateX(var(--announcement-shift,0px))}}
-.store-announcement-toggle{flex:none;margin-left:8px;padding:1px 5px;min-height:22px;color:inherit;background:none;border:1px solid currentColor;border-radius:3px;font:inherit;cursor:pointer}
-.store-announcement-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media(max-width:600px){.store-announcement{font-size:11px;min-height:29px;padding:6px 10px}}
 .bag .wholesale-box{flex:none;padding:10px 12px;margin:0 0 12px;border:1px solid var(--bag-line);border-radius:11px;background:#f7eee0;color:#49392c;font-size:13px;line-height:1.4}
 .bag .wholesale-box[hidden],.bag .wholesale-box button[hidden]{display:none}
