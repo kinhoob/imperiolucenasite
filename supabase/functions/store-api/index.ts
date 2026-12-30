@@ -19,23 +19,45 @@ const cors = {
   'Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,DELETE,OPTIONS',
   'Access-Control-Max-Age':'600','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'
 };
-function fail(status:number){
-  return Response.json({message:'Não foi possível concluir a operação.'},{status,headers:cors});
+// Fixed windows per instance. Supabase Auth and the freight quota have separate limits.
+const windowMs=60_000;
+let windowStart=0;
+const buckets=new Map<string,number>();
+const budgetKey=crypto.subtle.generateKey({name:'HMAC',hash:'SHA-256'},false,['sign']);
+async function retryAfter(req:Request,group:string,total:number,individual:number){
+  const candidate=(req.headers.get('x-forwarded-for')||'').split(',').at(-1)?.trim()||'';
+  const address=/^[a-f0-9.:]{3,45}$/i.test(candidate)?candidate:'unknown';
+  const bytes=await crypto.subtle.sign('HMAC',await budgetKey,new TextEncoder().encode(address));
+  const fingerprint=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+  const now=Date.now(), start=Math.floor(now/windowMs)*windowMs;
+  if(start!==windowStart){windowStart=start;buckets.clear()}
+  const caller=group+':'+fingerprint;
+  const used=buckets.get(group)||0, count=buckets.get(caller)||0;
+  if(used>=total||count>=individual)return Math.ceil((start+windowMs-now)/1000);
+  buckets.set(group,used+1);
+  buckets.set(caller,count+1);
+  return 0;
 }
-async function read(req:Request,limit:number){
+function fail(status:number,retry=0,message='Não foi possível concluir a operação.'){
+  return Response.json({message},{status,headers:retry?{...cors,'Retry-After':String(retry),'Access-Control-Expose-Headers':'Retry-After'}:cors});
+}
+async function read(req:Request,limit:number,signal:AbortSignal){
   const reader=req.body?.getReader();
   if(!reader)return undefined;
+  const cancel=()=>{void reader.cancel().catch(()=>{})};
+  signal.addEventListener('abort',cancel,{once:true});
   const chunks:Uint8Array[]=[];
   let size=0;
   try{
     while(true){
       const {value,done}=await reader.read();
+      signal.throwIfAborted();
       if(done)return new Blob(chunks);
       size+=value.length;
       if(size>limit)throw Error();
       chunks.push(value);
     }
-  }finally{void reader.cancel().catch(()=>{});}
+  }finally{signal.removeEventListener('abort',cancel);cancel()}
 }
 Deno.serve(async(req:Request)=>{
   if(req.headers.get('origin')!==site)return fail(403);
@@ -67,6 +89,16 @@ Deno.serve(async(req:Request)=>{
   }else if(signed&&upload&&method==='POST'){
     limit=5*1024*1024;
   }else return fail(403);
+  const isLogin=path==='auth/v1/token'&&url.searchParams.get('grant_type')==='password';
+  const isCheckout=rpc==='place_order'||rpc==='place_order_with_quote';
+  const needsAdmin=Boolean((table&&signed)||upload||(rpc&&staff.has(rpc)&&rpc!=='is_admin')||
+    (path==='auth/v1/user'&&method==='PUT'));
+  const group=isLogin?'login':isCheckout?'checkout':rpc==='quote_wholesale_cart'?'quote':signed?'account':'catalog';
+  const limits:Record<string,[number,number]>={login:[60,10],checkout:[120,15],quote:[600,90],account:[600,120],catalog:[1200,240]};
+  const retry=await retryAfter(req,group,...limits[group]);
+  if(retry)return fail(429,retry);
+  const signal=AbortSignal.any([req.signal,AbortSignal.timeout(20000)]);
+  if(signal.aborted)return fail(499);
   const base=Deno.env.get('SUPABASE_URL');
   const keys=JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')||'{}');
   const key=Object.values(keys).find((k): k is string=>typeof k==='string'&&k.startsWith('sb_publishable_'))||Deno.env.get('SUPABASE_ANON_KEY');
@@ -78,14 +110,31 @@ Deno.serve(async(req:Request)=>{
   }
   if(upload)headers.set('x-upsert','false');
   let body;
-  try{body=await read(req,limit)}catch{return fail(413)}
+  try{body=await read(req,limit,signal)}catch{return fail(req.signal.aborted?499:signal.aborted?504:413)}
+  if(path==='auth/v1/user'&&method==='PUT'){
+    try{
+      const payload=JSON.parse(await body?.text()||'null');
+      if(!payload||typeof payload!=='object'||Array.isArray(payload))return fail(400);
+      if('password' in payload&&(typeof payload.password!=='string'||Array.from(payload.password).length<15)){
+        return fail(400,0,'A senha precisa de ao menos 15 caracteres.');
+      }
+    }catch{return fail(400)}
+  }
   try{
-    const res=await fetch(base+'/'+path+query,{method,headers,body,redirect:'error',signal:AbortSignal.timeout(20000)});
+    if(needsAdmin){
+      const check=await fetch(base+'/rest/v1/rpc/is_admin',{
+        method:'POST',headers:{apikey:key,authorization:auth,'Content-Type':'application/json'},
+        body:'{}',redirect:'error',signal
+      });
+      if(check.status>=500)return fail(502);
+      if(!check.ok||await check.json()!==true)return fail(403);
+    }
+    const res=await fetch(base+'/'+path+query,{method,headers,body,redirect:'error',signal});
     const out=new Headers(cors);
     for(const h of ['content-type','content-range','retry-after']){
       const v=res.headers.get(h);if(v)out.set(h,v);
     }
     if(res.status>=500)return fail(502);
     return new Response(res.body,{status:res.status,headers:out});
-  }catch{return fail(502)}
+  }catch{return fail(req.signal.aborted?499:signal.aborted?504:502)}
 });

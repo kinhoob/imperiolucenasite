@@ -26,22 +26,25 @@ function errMsg(e){return (e&&(e.message||e.error_description||e))+' '}
 /* ---------- estado ---------- */
 var S={session:null,tab:'pedidos',ofilter:'pendente',q:'',lowOnly:false,salesDays:30,salesMode:'sales',cats:[],prods:[],bans:[],sets:{},orders:[],busy:false};
 
-async function loadCatalog(){
+var authCheck,viewRequest,pollRequest,sessionCheck;
+async function loadCatalog(signal=authCheck?.signal){
   var r=await Promise.all([
-    sb.from('categories').select('*').order('sort',{ascending:true}),
-    sb.from('products').select('*').order('name',{ascending:true}),
-    sb.from('banners').select('*').order('sort',{ascending:true}),
-    sb.from('settings').select('*'),
-    sb.from('product_wholesale_prices').select('product_id,price')
+    sb.from('categories').select('*').order('sort',{ascending:true}).abortSignal(signal),
+    sb.from('products').select('*').order('name',{ascending:true}).abortSignal(signal),
+    sb.from('banners').select('*').order('sort',{ascending:true}).abortSignal(signal),
+    sb.from('settings').select('*').abortSignal(signal),
+    sb.from('product_wholesale_prices').select('product_id,price').abortSignal(signal)
   ]);
+  if(signal?.aborted||!S.session)return;
   r.forEach(function(res){if(res.error)throw res.error});
   S.cats=r[0].data||[];S.prods=r[1].data||[];S.bans=r[2].data||[];
   var wholesale=Object.create(null);(r[4].data||[]).forEach(function(w){wholesale[w.product_id]=w.price});
   S.prods.forEach(function(p){p.wholesale_price=wholesale[p.id]});
   var st={};(r[3].data||[]).forEach(function(s){st[s.key]=s.value});S.sets=st;
 }
-async function loadOrders(){
-  var r=await sb.from('orders').select('*').order('created_at',{ascending:false}).limit(100);
+async function loadOrders(signal=authCheck?.signal){
+  var r=await sb.from('orders').select('*').order('created_at',{ascending:false}).limit(100).abortSignal(signal);
+  if(signal?.aborted||!S.session)return;
   if(r.error)throw r.error;
   S.orders=r.data||[];
 }
@@ -50,11 +53,34 @@ function banhoTxt(b){return b==='dourado'?'Dourado':b==='prata'?'Prata':(b||'')}
 function clsTxt(p){var t=[];if(p.cor)t.push(p.cor);if(p.banho)t.push(banhoTxt(p.banho));return t.length?' · '+esc(t.join(' · ')):''}
 
 /* ---------- autenticação ---------- */
+async function checkSession(session){
+  if(session&&sessionCheck===session.access_token&&(S.session||authCheck&&!authCheck.signal.aborted))return;
+  sessionCheck=session?.access_token;
+  authCheck?.abort();
+  pollRequest?.abort();
+  viewRequest?.abort();
+  salesRequest?.abort();
+  closeModal();
+  Object.assign(S,{session:null,orders:[],cats:[],prods:[],bans:[],sets:{},tab:'pedidos'});
+  knownPending=null;
+  if(!session){render();return}
+  var check=new AbortController();
+  authCheck=check;
+  $('app').innerHTML='<div class="login"><div class="lcard" role="status">Verificando acesso…</div></div>';
+  try{
+    var result=await sb.rpc('is_admin').abortSignal(AbortSignal.any([check.signal,AbortSignal.timeout(10000)]));
+    if(check.signal.aborted)return;
+    if(!result.error&&result.data===true){S.session=session;render();return}
+  }catch(e){if(check.signal.aborted)return}
+  $('app').innerHTML='<div class="login"><div class="lcard"><p role="alert">Acesso administrativo indisponível para esta sessão.</p><button class="btn ghost full" id="exitDenied">Sair</button></div></div>';
+  $('exitDenied').onclick=doLogout;
+}
 async function boot(){
+  sb.auth.onAuthStateChange(function(ev,ss){
+    setTimeout(function(){checkSession(ss)},0);
+  });
   var r=await sb.auth.getSession();
-  S.session=r.data.session;
-  render();
-  sb.auth.onAuthStateChange(function(ev,ss){S.session=ss;render()});
+  if(sessionCheck===undefined)await checkSession(r.data.session);
 }
 async function doLogin(e){
   e.preventDefault();
@@ -121,18 +147,21 @@ async function refreshBadge(){
 }
 
 async function renderTab(){
-  var v=$('view');if(!v)return;
+  var v=$('view');if(!v||!S.session)return;
+  viewRequest?.abort();
+  var signal=(viewRequest=new AbortController()).signal;
   v.innerHTML='<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   try{
-    if(S.tab==='pedidos'){await loadOrders();v.innerHTML=ordersHtml();wireOrders()}
+    if(S.tab==='pedidos'){await loadOrders(signal);if(signal.aborted||!v.isConnected)return;v.innerHTML=ordersHtml();wireOrders()}
     else if(S.tab==='vendas'){v.innerHTML=salesHeader();wireSales();return}
-    else{if(!S.cats.length||!S.prods.length)await loadCatalog();
+    else{if(!S.cats.length||!S.prods.length)await loadCatalog(signal);
+      if(signal.aborted||!v.isConnected)return;
       if(S.tab==='produtos'){v.innerHTML=prodsHtml();wireProds()}
       else if(S.tab==='banners'){v.innerHTML=bansHtml();wireBans()}
       else if(S.tab==='categorias'){v.innerHTML=catsHtml();wireCats()}
       else if(S.tab==='loja'){v.innerHTML=shopHtml();wireShop()}
     }
-  }catch(e){v.innerHTML='<div class="empty">Não consegui carregar agora.<br><button class="btn ghost sm" style="margin-top:12px" id="reloadPanel">Tentar de novo</button></div>';v.querySelector('#reloadPanel').onclick=()=>location.reload()}
+  }catch(e){if(signal.aborted||!v.isConnected)return;v.innerHTML='<div class="empty">Não consegui carregar agora.<br><button class="btn ghost sm" style="margin-top:12px" id="reloadPanel">Tentar de novo</button></div>';v.querySelector('#reloadPanel').onclick=()=>location.reload()}
   if(S.tab!=='pedidos')refreshBadge();
 }
 
@@ -919,7 +948,7 @@ function shopHtml(){
   '<button class="btn gold full" id="ssave">Salvar configurações</button></div>'+
   '<div class="card"><h3 style="font-size:16px;margin-bottom:10px">Minha conta</h3>'+
   '<div class="t2" style="margin-bottom:12px">Logada como <b>'+esc(S.session.user.email||'')+'</b></div>'+
-  '<div class="frow"><div class="field"><label>Nova senha</label><input id="snw" type="password" autocomplete="new-password" minlength="6"></div>'+
+  '<div class="frow"><div class="field"><label>Nova senha</label><input id="snw" type="password" autocomplete="new-password" minlength="15"></div>'+
   '<div class="field"><label>Repetir senha</label><input id="snw2" type="password" autocomplete="new-password"></div></div>'+
   '<button class="btn ghost full" id="spw">Trocar senha</button></div>'+
   '<div class="card"><button class="btn danger full" id="sout">Sair do painel</button></div>';
@@ -937,7 +966,7 @@ function wireShop(){
   };
   $('spw').onclick=async function(){
     var a=$('snw').value,b=$('snw2').value;
-    if(a.length<6){toast('A senha precisa de ao menos 6 caracteres',true);return}
+    if(Array.from(a).length<15){toast('A senha precisa de ao menos 15 caracteres',true);return}
     if(a!==b){toast('As senhas não coincidem',true);return}
     var r=await sb.auth.updateUser({password:a});
     if(r.error){toast('Erro: '+errMsg(r.error),true);return}
@@ -961,10 +990,11 @@ function closeModal(){$('modal').innerHTML='';var w=$('modal2');if(w)w.remove()}
 /* ---------- aviso de pedido novo (confere o banco a cada 30 s) ---------- */
 var knownPending=null;
 async function pollOrders(){
-  if(!S.session)return;
+  if(!S.session||document.hidden||pollRequest)return;
+  var request=pollRequest=new AbortController();
   try{
-    var r=await sb.from('orders').select('id,customer,status').eq('status','pendente');
-    if(r.error)return;
+    var r=await sb.from('orders').select('id,customer,status').eq('status','pendente').abortSignal(request.signal);
+    if(r.error||request.signal.aborted||!S.session)return;
     var rows=r.data||[];
     var ids=rows.map(function(o){return o.id});
     if(knownPending===null){
@@ -979,7 +1009,7 @@ async function pollOrders(){
     toast(fresh.length===1?'Pedido novo de '+nm+' \uD83D\uDECD\uFE0F':fresh.length+' pedidos novos \uD83D\uDECD\uFE0F');
     if(S.tab==='pedidos'&&!$('modal').innerHTML){await loadOrders();var v=$('view');if(v){v.innerHTML=ordersHtml();wireOrders()}}
     refreshBadge();
-  }catch(e){}
+  }catch(e){}finally{if(pollRequest===request)pollRequest=null}
 }
 setInterval(pollOrders,30000);
 

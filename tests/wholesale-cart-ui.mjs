@@ -24,7 +24,7 @@ const products=[
 const prices=[29.9,24.9,49.9,54.9];
 const fake=String.raw`(function(){
  const s=window.demo;window.ILSB={url:'https://wholesale-demo.invalid',createClient(){return window.supabase.createClient(this.url,'demo')}};
- function from(table){return {single:false,select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(s.tables[table]?.[0]||null):s.tables[table]||[],error:null}).then(resolve,reject)}}}
+ function from(table){return {single:false,abortSignal(){return this},select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(s.tables[table]?.[0]||null):s.tables[table]||[],error:null}).then(resolve,reject)}}}
  function quote(lines){const sizes={aneis:0,riviera:0};
   lines.forEach(line=>{const p=s.tables.products.find(it=>it.id===line.product_id);sizes[p.category_id]+=line.qty});
   const items=lines.map(line=>{const p=s.tables.products.find(it=>it.id===line.product_id),wholesale=s.tables.product_wholesale_prices.find(it=>it.product_id===line.product_id)?.price;
@@ -33,7 +33,7 @@ const fake=String.raw`(function(){
   return {enabled:true,common_qty:sizes.aneis,riviera_qty:sizes.riviera,wholesale_qty:qty,wholesale_total:qty?whole/100:null,wholesale_average:qty?Math.round(whole/qty)/100:null,items,snapshot:items.map(l=>[l.price,l.price_mode||'varejo']),total:items.reduce((t,l)=>t+Math.round(l.qty*l.price*100),0)/100};
  }
  window.supabase={createClient(){return {auth:{getSession:async()=>({data:{session:{user:{email:'demo@example.invalid'}}}}),onAuthStateChange(){}},from,
- rpc(name,args){s.calls.push({name,args});
+ rpc(name,args){if(name==='is_admin')return {abortSignal:async()=>({data:!window.demo.denyAdmin,error:null}),then(resolve){return Promise.resolve({data:!window.demo.denyAdmin,error:null}).then(resolve)}};s.calls.push({name,args});
   if(name==='quote_wholesale_cart')return {abortSignal:async()=>{if(s.quoteError){s.quoteError=false;return {error:{code:'503'}}}return {data:quote(args.p_items)}}};
   if(name==='place_order_with_quote')return {abortSignal:async()=>{const q=quote(args.p_items);if(s.priceShift){s.priceShift=false;s.tables.product_wholesale_prices[0].price=28.9;return {error:{code:'P0001',message:'O valor da sacola mudou. Confira os novos preços antes de registrar.'}}}return {data:{...q,code:'#DEMO'}}}};
   if(name==='save_product_prices'){const p=s.tables.products.find(p=>p.id===args.p_product.id);Object.assign(p,args.p_product);s.tables.product_wholesale_prices.find(x=>x.product_id===p.id).price=args.p_wholesale;return Promise.resolve({data:p,error:null})}

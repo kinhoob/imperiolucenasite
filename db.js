@@ -7,12 +7,14 @@ if(!cfg||!cfg.url||!cfg.createClient||!window.supabase||!window.supabase.createC
 var sb=cfg.createClient();
 window.ILDB=sb;
 var NO=['01','02','03','04','05','06'];
+var request=new AbortController();
+var timer=setTimeout(function(){request.abort()},10000);
 var load=(async function(){
   var r=await Promise.all([
-    sb.from('categories').select('*').order('sort',{ascending:true}),
-    sb.from('products').select('*').eq('active',true),
-    sb.from('banners').select('*').eq('active',true).order('sort',{ascending:true}),
-    sb.from('settings').select('*')
+    sb.from('categories').select('*').order('sort',{ascending:true}).abortSignal(request.signal),
+    sb.from('products').select('*').eq('active',true).abortSignal(request.signal),
+    sb.from('banners').select('*').eq('active',true).order('sort',{ascending:true}).abortSignal(request.signal),
+    sb.from('settings').select('*').abortSignal(request.signal)
   ]);
   for(var i=0;i<4;i++)if(r[i].error)throw r[i].error;
   var cats=r[0].data||[],prods=r[1].data||[],bans=r[2].data||[],sets=r[3].data||[];
@@ -39,12 +41,11 @@ var load=(async function(){
   if(IL.PREVIEW){
     try{
       var sess=await sb.auth.getSession();
-      if(sess.data&&sess.data.session){var ia=await sb.rpc('is_admin');IL.ADMIN=ia.data===true}
+      if(sess.data&&sess.data.session){var ia=await sb.rpc('is_admin').abortSignal(request.signal);IL.ADMIN=ia.data===true}
     }catch(e){}
   }
   if((!IL.PREVIEW||IL.ADMIN)&&S.whatsapp)IL.WA=String(S.whatsapp).replace(/\D/g,'');
   return 'db';
 })();
-var timeout=new Promise(function(res){setTimeout(function(){res('local')},10000)});
-return Promise.race([load,timeout]).catch(function(){return 'local'});
+return load.catch(function(){return 'local'}).finally(function(){clearTimeout(timer)});
 })();

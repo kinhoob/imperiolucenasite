@@ -121,7 +121,7 @@ try {
   assert.equal(orders.length,1);
   assert.equal(orders[0].p_customer.bairro,'Bairro de Teste, Olinda/PE');
   assert.equal('estimate_cents' in orders[0].p_customer,false);
-  assert.equal(await page.evaluate(() => 'estimate' in JSON.parse(localStorage.getItem('il_customer'))), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('il_customer')), null);
 
   // Invalid/late results never travel with a different address.
   await page.locator('#cnumero').fill('91'); await text('Calculando');
@@ -165,6 +165,7 @@ try {
   assert.equal(await subtotal(),'A confirmar');
   await page.locator('#cret').selectOption('Retirada na loja');
   assert.equal(await page.locator('#freightCity').isVisible(),false);
+  await page.locator('#cname').fill('Nome de teste');
   const pickup=await submit();
   assert.match(pickup,/Ouro · R\$ 28,00 cada/);
   assert.match(pickup,/Peça sem preço\n   · Preço a confirmar/);

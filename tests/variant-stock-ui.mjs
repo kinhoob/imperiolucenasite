@@ -22,9 +22,9 @@ const catalog=[{id:'ring',category_id:'aneis',name:'Anel de inicial',description
 const fakeSetup=String.raw`
 (function(){const states=window.demo;
  window.ILSB={url:'https://demovariants.supabase.co',createClient(){return window.supabase.createClient(this.url,'demo')}};
- function q(t){const chain={single:false,select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(states.tables[t]?.[0]||null):states.tables[t]||[],error:null}).then(resolve,reject)}};return chain;}
+ function q(t){const chain={single:false,abortSignal(){return this},select(){return this},eq(){return this},order(){return this},limit(){return this},maybeSingle(){this.single=true;return this},then(resolve,reject){return Promise.resolve({data:this.single?(states.tables[t]?.[0]||null):states.tables[t]||[],error:null}).then(resolve,reject)}};return chain;}
  window.supabase={createClient(){return {auth:{getSession:async()=>({data:{session:{user:{email:'demo@example.invalid'}}}}),onAuthStateChange(){}},from:q,
- rpc(name,args){states.calls.push({name,args});if(name==='save_product_with_variants'){const p=states.tables.products.find(p=>p.id===args.p_product.id);Object.assign(p,args.p_product,{variant_stock:args.p_variants,stock:args.p_variants.reduce((s,v)=>s+v.qty,0)});return Promise.resolve({data:null,error:null})}
+ rpc(name,args){if(name==='is_admin')return {abortSignal:async()=>({data:!window.demo.denyAdmin,error:null}),then(resolve){return Promise.resolve({data:!window.demo.denyAdmin,error:null}).then(resolve)}};states.calls.push({name,args});if(name==='save_product_with_variants'){const p=states.tables.products.find(p=>p.id===args.p_product.id);Object.assign(p,args.p_product,{variant_stock:args.p_variants,stock:args.p_variants.reduce((s,v)=>s+v.qty,0)});return Promise.resolve({data:null,error:null})}
  if(name==='place_order'){const items=args.p_items.map(line=>{const p=states.tables.products.find(p=>p.id===line.product_id);return {...line,name:p.name,price:p.price,variant:p.variant_stock?.find(v=>v.id===line.variant_id)?.label??line.variant}});return {abortSignal:async()=>({data:{code:'#DEMO',items,total:items.reduce((s,it)=>s+it.price*it.qty,0)},error:null})}}
  return Promise.resolve({data:null,error:null})},storage:{from(){return {upload:async(photo)=>{states.upload.push(photo);return {error:null}},getPublicUrl:(photo)=>({data:{publicUrl:'https://demovariants.supabase.co/storage/v1/object/public/produtos/'+photo}})}}}
  }}};
@@ -33,7 +33,7 @@ try{
 for(const width of [320,390,900,1440]){
  const context=await browser.newContext({viewport:{width,height:width<600?844:1000},isMobile:width<600,hasTouch:width<600,reducedMotion:width===1440?'no-preference':'reduce'});
  const init={tables:{categories:[{id:'aneis',name:'Anéis'}],products:catalog,banners:[],orders:[],product_costs:[{unit_cost:'7.25'}],settings:[{key:'variant_stock_editor',value:'1'},{key:'preview_mode',value:'0'},{key:'whatsapp',value:'5500000000000'}]},calls:[],upload:[]};
- await context.addInitScript(value=>{window.demo=value},init);
+ await context.addInitScript(value=>{window.demo=value;window.demo.denyAdmin=sessionStorage.getItem("fixture-denied")==="1"},init);
  const resized=await readFile(path.join(root,'assets/aneis-par.jpg'));
  await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.pathname==='/store-client.js')return route.fulfill({body:fakeSetup,contentType:'application/javascript'});if(u.origin===base)return route.continue();if(u.origin==='https://demovariants.supabase.co')return route.fulfill({body:resized,contentType:'image/jpeg'});return route.abort()});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -99,6 +99,12 @@ for(const width of [320,390,900,1440]){
  assert.equal(await page.locator('#vqty0').inputValue(),'');assert.equal(await page.locator('#pst').inputValue(),'');
  await page.locator('#vlabel0').fill('Letra A');await page.locator('#psave').click();
  assert.equal(await page.evaluate(()=>window.demo.calls.filter(x=>x.name==='save_product_with_variants').length),1,'blank quantity blocked, not converted to zero');
+ if(width===390){
+  await page.evaluate(()=>sessionStorage.setItem('fixture-denied','1'));
+  await page.reload();
+  await page.getByRole('alert').filter({hasText:'Acesso administrativo indisponível para esta sessão.'}).waitFor();
+  assert.equal(await page.locator('[data-tab]').count(),0);
+ }
  assert.deepEqual(errors,[]);await context.close();
 }
 console.log('Chromium 320/390/900/1440: seleção, fotos, miniaturas, fallback, variação esgotada, limite por variação, identificador e WhatsApp, cadastro, upload, saldo e produto legado. Sem acesso a dados reais.');

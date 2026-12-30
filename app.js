@@ -370,11 +370,11 @@ document.addEventListener('click',function(e){
 });
 if($('clr'))$('clr').onclick=function(){items={};save()};
 
-/* Os dados já usados pelo pedido continuam no aparelho. A estimativa fica só na aba. */
+/* Nome e endereço ficam apenas no formulário até o envio do pedido. */
 var freight = null;
 (function(){
   var mode=$('cret');if(!mode)return;
-  var c={};try{c=JSON.parse(localStorage.getItem('il_customer')||'{}')||{}}catch(e){}
+  try{localStorage.removeItem('il_customer')}catch(e){}
   if(!$('freightCity')){
     var cityInput=document.createElement('input');cityInput.id='freightCity';cityInput.autocomplete='address-level2';$('cbairro').after(cityInput);
   }
@@ -404,12 +404,6 @@ var freight = null;
   labelField('cobs','Observações (opcional)',next);$('cobs').placeholder='Ex.: complemento ou referência para entrega';
   if(GATED){contact.hidden=true;receipt.hidden=true;next.hidden=true}
 
-  if($('cname')&&c.n)$('cname').value=c.n;
-  if(c.r)mode.value=c.r;
-  if($('crua')&&c.s)$('crua').value=c.s;
-  if($('cnumero')&&c.no)$('cnumero').value=c.no;
-  if($('cbairro')&&c.b)$('cbairro').value=c.b;
-  if($('freightCity')&&c.city)$('freightCity').value=c.city;
   if(!GATED&&IL.SET&&IL.SET.freight_estimate_enabled==='1'&&window.ILSB&&window.ILSB.url){
     freight=setupFreight();
   }
@@ -552,7 +546,6 @@ if(checkoutButton)checkoutButton.onclick=async function(){
   }
   var fullDistrict=ret==='Entrega'?br+', '+city+'/PE':'';
   var freightLine=ret==='Entrega'?(freight?freight.line():'Frete a confirmar pelo WhatsApp.'):'';
-  try{localStorage.setItem('il_customer',JSON.stringify({n:nm,r:ret,s:rua,no:numero,b:br,city:city}))}catch(e){}
   var customer={name:nm,recebimento:ret,rua:ret==='Entrega'?rua:'',numero:ret==='Entrega'?numero:'',bairro:ret==='Entrega'?fullDistrict:'',obs:ob};
   var cart=checkoutCart(Object.keys(items).sort());
   var expectedPrices=wholesaleActive&&priceState.key===priceKey(cart)&&priceState.status==='ready'?priceState.value.snapshot:null;
