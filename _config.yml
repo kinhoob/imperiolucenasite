@@ -4,3 +4,6 @@ exclude:
   - docs
   - README.md
   - supabase-config.js
+  - scripts
+  - vercel.json
+  - dist
