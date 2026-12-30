@@ -386,7 +386,7 @@ a.footer-credit{text-decoration:underline;text-underline-offset:.2em}
  html:has(.pdetail.on),body:has(.pdetail.on){overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){
- *,*::before,*::after{animation:none!important;transition:none!important}
+ *:not(.store-announcement-track),*::before,*::after{animation:none!important;transition:none!important}
  .slide.on .stag,.slide.on .sttl,.slide.on .stx,.slide.on .cta{animation:none}
  .rv{opacity:1;transform:none}
 }
@@ -529,9 +529,14 @@ button.add:disabled{opacity:.45;cursor:not-allowed}
 html{scroll-padding-top:var(--store-announcement-height,0px)}
 body{margin-top:var(--store-announcement-height,0px)}
 .store-announcement{min-height:31px;display:flex;align-items:center;justify-content:center;padding:6px 14px;background:#2c231a;color:#fbefd5;border-bottom:1px solid #816335;text-align:center;font-size:12px;font-weight:700;line-height:1.3;letter-spacing:.04em;overflow-wrap:anywhere}
-.store-announcement-track{display:grid;min-width:0;flex:1}
-.store-announcement-track span{grid-area:1/1;align-self:center;visibility:hidden}
-.store-announcement-track span.on{visibility:visible}
+.store-announcement-viewport{flex:1;min-width:0;overflow:hidden}
+.store-announcement-track{display:flex;width:max-content;animation:store-announcements-scroll var(--announcement-duration,15s) linear infinite}
+.store-announcement-group{display:flex;flex:none;align-items:center;gap:4rem;padding-inline-end:4rem;white-space:nowrap}
+.store-announcement.is-paused .store-announcement-track{animation-play-state:paused}
+.store-announcement.is-static .store-announcement-track{width:100%;animation:none}
+.store-announcement.is-static .store-announcement-group{flex:1;gap:4px 16px;justify-content:center;flex-wrap:wrap;padding:0;white-space:normal}
+.store-announcement.is-static .store-announcement-group[aria-hidden=true]{display:none}
+@keyframes store-announcements-scroll{to{transform:translateX(var(--announcement-shift,0px))}}
 .store-announcement-toggle{flex:none;margin-left:8px;padding:1px 5px;min-height:22px;color:inherit;background:none;border:1px solid currentColor;border-radius:3px;font:inherit;cursor:pointer}
 .store-announcement-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media(max-width:600px){.store-announcement{font-size:11px;min-height:29px;padding:6px 10px}}

@@ -90,18 +90,36 @@ for(const width of [390,1440]){
  await page.locator('#saveAnnouncements').click();
  await page.waitForFunction(()=>sessionStorage.getItem('demo-announcements')!==null);
  assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('demo-announcements'))),['Primeiro & especial','Segunda mensagem','Terceira mensagem']);
- await page.clock.install();
  await page.goto(base+'/produtos/');
- const active=page.locator('.store-announcement-track .on');
- await active.getByText('Primeiro & especial',{exact:true}).waitFor();
- for(const text of ['Segunda mensagem','Terceira mensagem','Primeiro & especial']){
-   await page.clock.runFor(5000);
-   assert.equal(await active.textContent(),text);
- }
- await page.getByRole('button',{name:'Pausar anúncios'}).click();
- await page.clock.runFor(5000);assert.equal(await active.textContent(),'Primeiro & especial');
+ const marquee=page.locator('.store-announcement-track');
+ const items=marquee.locator('.store-announcement-group').first().locator('span');
+ assert.deepEqual(await items.allTextContents(),['Primeiro & especial','Segunda mensagem','Terceira mensagem']);
+ assert.equal(await marquee.evaluate(el=>getComputedStyle(el).animationName),'none');
  await page.getByRole('button',{name:'Retomar anúncios'}).click();
- await page.clock.runFor(5000);assert.equal(await active.textContent(),'Segunda mensagem');
+ async function checkLoop(groupSize){
+   const state=await marquee.evaluate(el=>{
+     const animation=el.getAnimations()[0],first=el.firstElementChild,width=first.getBoundingClientRect().width;
+     const duration=animation.effect.getTiming().duration;
+     animation.currentTime=0;const begin=new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+     animation.currentTime=duration/2;const middle=new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+     animation.currentTime=duration*1.5;const repeated=new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+     return {begin,middle,repeated,width,size:first.childElementCount,clones:el.querySelectorAll('[aria-hidden="true"]').length};
+   });
+   assert.equal(state.size,groupSize);
+   assert.ok(state.clones>=1);
+   assert.ok(state.middle<state.begin);
+   assert.ok(Math.abs(state.middle-state.repeated)<2);
+   assert.ok(Math.abs(state.middle+state.width/2)<2);
+ }
+ await checkLoop(3);
+ await page.getByRole('button',{name:'Pausar anúncios'}).click();
+ assert.equal(await marquee.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+ await page.evaluate(()=>sessionStorage.setItem('demo-announcements',JSON.stringify(['Mensagem única'])));
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.reload();
+ await marquee.locator('.store-announcement-group').first().getByText('Mensagem única',{exact:true}).waitFor();
+ assert.equal(await marquee.evaluate(el=>getComputedStyle(el).animationPlayState),'running');
+ await checkLoop(1);
  assert.deepEqual(errors,[]);await context.close();
  }
  console.log('Chromium 390/1440: faixa, 5+1 sem desconto, comuns misturadas e Rivieras separadas, falha/atualização de orçamento, WhatsApp e edição dos dois preços. Todas as chamadas de pedido e edição simuladas.');

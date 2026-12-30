@@ -80,35 +80,44 @@ var wholesaleActive=!!(!GATED&&IL.SET&&IL.SET.wholesale_cart_rule===WHOLESALE_RU
   }
   var notice=document.createElement('div');notice.className='store-announcement';
   notice.setAttribute('role','region');notice.setAttribute('aria-label','Anúncios da loja');
+  var viewport=document.createElement('div');viewport.className='store-announcement-viewport';
   var track=document.createElement('div');track.className='store-announcement-track';
-  var slides=messages.map(function(text){
-    var slide=document.createElement('span');slide.textContent=text;track.append(slide);return slide;
+  var group=document.createElement('div');group.className='store-announcement-group';
+  messages.forEach(function(text){
+    var item=document.createElement('span');item.textContent=text;group.append(item);
   });
-  notice.append(track);
-  var current=0,timer;
-  function show(){
-    slides.forEach(function(slide,index){
-      slide.classList.toggle('on',index===current);
-      slide.setAttribute('aria-hidden',String(index!==current));
-    });
+  track.append(group);viewport.append(track);notice.append(viewport);
+
+  var toggle=document.createElement('button');
+  toggle.type='button';toggle.className='store-announcement-toggle';
+  var stationary=reduce,paused=reduce,span=0,count=1;
+  function controls(){
+    notice.classList.toggle('is-static',stationary);
+    notice.classList.toggle('is-paused',paused);
+    toggle.textContent=paused?'▶':'Ⅱ';
+    toggle.setAttribute('aria-label',paused?'Retomar anúncios':'Pausar anúncios');
   }
-  show();
-  if(slides.length>1){
-    var toggle=document.createElement('button');
-    toggle.type='button';toggle.className='store-announcement-toggle';
-    function start(){
-      timer=setInterval(function(){current=(current+1)%slides.length;show()},5000);
-      toggle.textContent='Ⅱ';toggle.setAttribute('aria-label','Pausar anúncios');
+  function resize(){
+    document.documentElement.style.setProperty('--store-announcement-height',notice.getBoundingClientRect().height+'px');
+    if(stationary)return;
+    var width=group.getBoundingClientRect().width;
+    if(!width)return;
+    var needed=Math.max(2,Math.ceil(viewport.clientWidth/width)+1);
+    while(count<needed){
+      var repeated=group.cloneNode(true);repeated.setAttribute('aria-hidden','true');track.append(repeated);count++;
     }
-    toggle.onclick=function(){
-      if(timer){clearInterval(timer);timer=null;toggle.textContent='▶';toggle.setAttribute('aria-label','Retomar anúncios')}
-      else start();
-    };
-    notice.append(toggle);start();
+    while(count>needed){track.lastElementChild.remove();count--}
+    if(span!==width){
+      span=width;
+      track.style.setProperty('--announcement-shift',-width+'px');
+      track.style.setProperty('--announcement-duration',width/48+'s');
+    }
   }
-  header.prepend(notice);
-  function resize(){document.documentElement.style.setProperty('--store-announcement-height',notice.getBoundingClientRect().height+'px')}
-  resize();if(window.ResizeObserver)new ResizeObserver(resize).observe(notice);else window.addEventListener('resize',resize);
+  toggle.onclick=function(){stationary=false;paused=!paused;controls();resize()};
+  notice.append(toggle);controls();header.prepend(notice);
+  resize();
+  if(window.ResizeObserver){var watch=new ResizeObserver(resize);watch.observe(viewport);watch.observe(group)}
+  else{window.addEventListener('resize',resize);if(document.fonts)document.fonts.ready.then(resize)}
 })();
 document.body.classList.toggle('il-gated',GATED);
 if(GATED){
