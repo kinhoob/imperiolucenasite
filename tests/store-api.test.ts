@@ -9,7 +9,7 @@ test('store API scopes anonymous operations and preserves user sessions', async(
   globalThis.fetch=async(url,options)=>{calls.push([url,options]);return Response.json(url.endsWith('/rpc/is_admin')?new Headers(options.headers).get('authorization')!=='Bearer test.denied.token':[])};
   try{
     await import('../supabase/functions/store-api/index.ts');
-    const call=(path,method='GET',headers={},body?:string)=>handler(new Request('https://fixture.invalid/functions/v1/store-api/'+path,{
+    const call=(path,method='GET',headers={},body?:BodyInit)=>handler(new Request('https://fixture.invalid/functions/v1/store-api/'+path,{
       method,body,headers:{origin:'https://imperiolucenacessorios.com.br',...headers}
     }));
     assert.equal((await call('rest/v1/products','GET',{origin:'https://fixture.invalid'})).status,403);
@@ -31,7 +31,13 @@ test('store API scopes anonymous operations and preserves user sessions', async(
     assert.match(calls.at(-1)[0],/rpc\/is_admin$/);
     assert.equal((await call('rest/v1/orders','GET',session)).status,200);
     assert.equal(calls.at(-1)[1].headers.get('authorization'),session.authorization);
-    assert.equal((await call('storage/v1/object/produtos/fotos/123-abc.jpg','POST',session)).status,200);
+    const path='storage/v1/object/produtos/fotos/123-abc.jpg';
+    const jpeg=new Uint8Array([255,216,255]);
+    assert.equal((await call(path,'POST',session,'bad')).status,415);
+    assert.equal((await call(path,'POST',{...session,'Content-Type':'image/jpeg'},jpeg)).status,200);
+    assert.equal((await call('auth/v1/factors','POST',session,'{}')).status,200);
+    assert.equal((await call('auth/v1/factors/00000000-0000-0000-0000-000000000011/challenge','POST',session,'{}')).status,200);
+    assert.equal((await call(path,'POST',{...session,'Content-Type':'image/jpeg'},jpeg)).status,200);
     assert.equal(calls.at(-1)[1].headers.get('x-upsert'),'false');
     const passwordHeaders={...session,'Content-Type':'application/json'};
     const shortPassword=await call('auth/v1/user','PUT',passwordHeaders,JSON.stringify({password:'curta123'}));

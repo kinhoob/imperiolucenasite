@@ -3,6 +3,7 @@
    Tudo salvo no banco (Supabase); a vitrine lê de lá em tempo real. */
 (function(){
 "use strict";
+if(window.top!==window.self)return;
 var sb=window.ILSB.createClient();
 var MI=window.MI||{};
 
@@ -18,7 +19,7 @@ function parseWholesale(s){
 }
 function slug(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)}
 function imgSrc(k){if(!k)return'';return k.indexOf('http')===0?k:(MI[k]||'')}
-function thumbHtml(k,cls){var s=imgSrc(k);if(s)return '<img class="thumb '+(cls||'')+'" src="'+s+'" alt="">';return '<span class="thumb ph '+(cls||'')+'">sem foto</span>'}
+function thumbHtml(k,cls){var s=imgSrc(k);if(s)return '<img class="thumb '+(cls||'')+'" src="'+esc(s)+'" alt="">';return '<span class="thumb ph '+(cls||'')+'">sem foto</span>'}
 function fmtDT(ts){var d=new Date(ts);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
 var toastT;function toast(t,err){var el=$('toast');$('toastT').textContent=t;el.classList.add('on');el.classList.toggle('err',!!err);clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},2600)}
 function errMsg(e){return (e&&(e.message||e.error_description||e))+' '}
@@ -68,6 +69,18 @@ async function checkSession(session){
   authCheck=check;
   $('app').innerHTML='<div class="login"><div class="lcard" role="status">Verificando acesso…</div></div>';
   try{
+    if(sb.auth.mfa){
+      var level=await sb.auth.mfa.getAuthenticatorAssuranceLevel(session.access_token);
+      if(check.signal.aborted)return;
+      if(level.error)throw level.error;
+      if(level.data.nextLevel==='aal2'&&level.data.currentLevel!=='aal2'){
+        var factors=await sb.auth.mfa.listFactors();
+        if(check.signal.aborted)return;
+        if(factors.error||!factors.data.totp.length)throw Error();
+        showMfa(factors.data.totp, null);
+        return;
+      }
+    }
     var result=await sb.rpc('is_admin').abortSignal(AbortSignal.any([check.signal,AbortSignal.timeout(10000)]));
     if(check.signal.aborted)return;
     if(!result.error&&result.data===true){S.session=session;render();return}
@@ -81,6 +94,45 @@ async function boot(){
   });
   var r=await sb.auth.getSession();
   if(sessionCheck===undefined)await checkSession(r.data.session);
+}
+function showMfa(factors,qr){
+  $('app').innerHTML='<div class="login"><form class="lcard" id="mfaForm">'+
+    '<h1>Verificação em duas etapas</h1>'+
+    (qr?'<p>Escaneie o QR com seu aplicativo autenticador. Mantenha-o privado.</p><img id="mfaQr" alt="QR de configuração" width="200" height="200">':'<p>Abra seu aplicativo autenticador.</p>')+
+    '<div class="field"><label for="mfaFactor">Autenticador</label><select id="mfaFactor"></select></div>'+
+    '<div class="field"><label for="mfaCode">Código de 6 dígitos</label><input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div>'+
+    '<p id="mfaError" role="alert"></p><button class="btn gold full" id="mfaVerify">Confirmar</button>'+
+    '<button class="btn ghost full" type="button" id="mfaBack">'+(qr?'Voltar ao painel':'Sair')+'</button></form></div>';
+  if(qr)$('mfaQr').src=qr;
+  factors.forEach((f,i)=>$('mfaFactor').add(new Option(f.friendly_name||'Autenticador '+(i+1),f.id)));
+  $('mfaBack').onclick=qr?render:doLogout;
+  $('mfaForm').onsubmit=async function(e){
+    e.preventDefault();
+    var button=$('mfaVerify'),form=e.currentTarget;
+    button.disabled=true;
+    try{
+      var result=await sb.auth.mfa.challengeAndVerify({factorId:$('mfaFactor').value,code:$('mfaCode').value});
+      if(result.error)throw result.error;
+      if(form.isConnected){
+        var session=await sb.auth.getSession();
+        await checkSession(session.data.session);
+      }
+    }catch(err){if(form.isConnected)$('mfaError').textContent='Não foi possível confirmar. Use um código novo do aplicativo.'}
+    finally{button.disabled=false}
+  };
+}
+async function enrollMfa(button){
+  button.disabled=true;
+  try{
+    var result=await sb.auth.mfa.enroll({factorType:'totp',issuer:'Império Lucena',friendlyName:'Painel '+Date.now()});
+    if(result.error)throw result.error;
+    if(button.isConnected){
+      viewRequest?.abort();
+      pollRequest?.abort();
+      showMfa([result.data],result.data.totp.qr_code);
+    }
+  }catch(e){if(button.isConnected)toast('Não foi possível cadastrar o autenticador.',true)}
+  finally{button.disabled=false}
 }
 async function doLogin(e){
   e.preventDefault();
@@ -594,7 +646,7 @@ function renderOpts(p){
 function renderImgs(imgs,tid){
   var box=$(tid||'pimgs');if(!box)return;
   box.innerHTML=imgs.length?imgs.map(function(k,x){
-    return '<div class="imgcell'+(x===0?' capa':'')+'"><img src="'+imgSrc(k)+'" alt="">'+(x===0?'<span class="tag-capa">Capa</span>':'')+
+    return '<div class="imgcell'+(x===0?' capa':'')+'"><img src="'+esc(imgSrc(k))+'" alt="">'+(x===0?'<span class="tag-capa">Capa</span>':'')+
     '<span class="acts">'+(x>0?'<button data-img-capa="'+x+'" title="Virar capa">★</button>':'')+'<button data-img-x="'+x+'" title="Remover">✕</button></span></div>';
   }).join(''):'<div class="empty" style="padding:18px;grid-column:1/-1">Nenhuma foto ainda</div>';
   box.querySelectorAll('[data-img-x]').forEach(function(b){b.onclick=function(){imgs.splice(+b.getAttribute('data-img-x'),1);renderImgs(imgs,tid)}});
@@ -951,6 +1003,7 @@ function shopHtml(){
   '<div class="frow"><div class="field"><label>Nova senha</label><input id="snw" type="password" autocomplete="new-password" minlength="15"></div>'+
   '<div class="field"><label>Repetir senha</label><input id="snw2" type="password" autocomplete="new-password"></div></div>'+
   '<button class="btn ghost full" id="spw">Trocar senha</button></div>'+
+  (sb.auth.mfa?'<div class="card"><h3>Verificação em duas etapas</h3><p>Proteja sua conta com um aplicativo autenticador.</p><button class="btn ghost full" id="enrollMfa">Cadastrar autenticador</button></div>':'')+
   '<div class="card"><button class="btn danger full" id="sout">Sair do painel</button></div>';
 }
 function wireShop(){
@@ -972,6 +1025,7 @@ function wireShop(){
     if(r.error){toast('Erro: '+errMsg(r.error),true);return}
     $('snw').value='';$('snw2').value='';toast('Senha trocada com sucesso');
   };
+  if($('enrollMfa'))$('enrollMfa').onclick=e=>enrollMfa(e.currentTarget);
   $('sout').onclick=async function(){await doLogout();toast('Você saiu do painel')};
 }
 

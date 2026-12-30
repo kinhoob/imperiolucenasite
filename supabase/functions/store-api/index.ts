@@ -78,6 +78,10 @@ Deno.serve(async(req:Request)=>{
     if(staff.has(rpc))limit=524288;
   }else if(path==='auth/v1/token'&&method==='POST'&&['password','refresh_token'].includes(url.searchParams.get('grant_type')||'')){
     query='?grant_type='+url.searchParams.get('grant_type');
+  }else if(signed&&method==='POST'&&/^auth\/v1\/factors\/[a-f0-9-]{36}\/(challenge|verify)$/i.test(path)){
+    // Auth checks ownership and the challenge.
+  }else if(signed&&method==='POST'&&path==='auth/v1/factors'){
+    // Enrollment is restricted to administrators.
   }else if(signed&&path==='auth/v1/logout'&&method==='POST'){
     query=url.searchParams.get('scope')==='local'?'?scope=local':'';
   }else if(signed&&path==='auth/v1/user'&&['GET','PUT'].includes(method)){
@@ -92,7 +96,7 @@ Deno.serve(async(req:Request)=>{
   const isLogin=path==='auth/v1/token'&&url.searchParams.get('grant_type')==='password';
   const isCheckout=rpc==='place_order'||rpc==='place_order_with_quote';
   const needsAdmin=Boolean((table&&signed)||upload||(rpc&&staff.has(rpc)&&rpc!=='is_admin')||
-    (path==='auth/v1/user'&&method==='PUT'));
+    (path==='auth/v1/user'&&method==='PUT')||path==='auth/v1/factors');
   const group=isLogin?'login':isCheckout?'checkout':rpc==='quote_wholesale_cart'?'quote':signed?'account':'catalog';
   const limits:Record<string,[number,number]>={login:[60,10],checkout:[120,15],quote:[600,90],account:[600,120],catalog:[1200,240]};
   const retry=await retryAfter(req,group,...limits[group]);
@@ -108,9 +112,26 @@ Deno.serve(async(req:Request)=>{
   for(const h of ['content-type','accept','prefer','range','x-supabase-api-version']){
     const v=req.headers.get(h);if(v)headers.set(h,v);
   }
-  if(upload)headers.set('x-upsert','false');
+  if(upload){
+    headers.set('x-upsert','false');
+  }
   let body;
   try{body=await read(req,limit,signal)}catch{return fail(req.signal.aborted?499:signal.aborted?504:413)}
+  if(upload){
+    let photo:Blob|undefined=body;
+    const contentType=headers.get('content-type')||'';
+    if(contentType.startsWith('multipart/form-data;')){
+      try{
+        const form=await new Response(body,{headers:{'Content-Type':contentType}}).formData();
+        const file=form.get('');
+        photo=file instanceof Blob&&file.type==='image/jpeg'?file:undefined;
+      }catch{return fail(415)}
+    }else if(contentType!=='image/jpeg')return fail(415);
+    const signature=photo&&new Uint8Array(await photo.slice(0,3).arrayBuffer());
+    if(!signature||signature[0]!==255||signature[1]!==216||signature[2]!==255)return fail(415);
+    body=photo;
+    headers.set('content-type','image/jpeg');
+  }
   if(path==='auth/v1/user'&&method==='PUT'){
     try{
       const payload=JSON.parse(await body?.text()||'null');

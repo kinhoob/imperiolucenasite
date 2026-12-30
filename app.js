@@ -26,11 +26,11 @@ window.ILU.paintImgs=paintImgs;
 /* card de produto (usado na home e nas páginas de categoria) */
 window.ILU.card=function(i){
   var esg=i.stock===0||i.sold_out;
-  return '<article class="pc rv" data-id="'+i.id+'">'+(i.b?'<span class="badge">'+esc(i.b)+'</span>':'')+
-  '<button class="ph" data-open="'+i.id+'" aria-label="Ver detalhes de '+esc(i.n)+'"><img data-mi="'+i.img+'" alt="'+esc(i.n)+'" loading="lazy" width="600" height="600"></button>'+
-  '<div class="bd"><button class="nm" data-open="'+i.id+'">'+esc(i.n)+'</button><p>'+esc(i.d)+'</p><div class="ft">'+
+  return '<article class="pc rv" data-id="'+esc(i.id)+'">'+(i.b?'<span class="badge">'+esc(i.b)+'</span>':'')+
+  '<button class="ph" data-open="'+esc(i.id)+'" aria-label="Ver detalhes de '+esc(i.n)+'"><img data-mi="'+esc(i.img)+'" alt="'+esc(i.n)+'" loading="lazy" width="600" height="600"></button>'+
+  '<div class="bd"><button class="nm" data-open="'+esc(i.id)+'">'+esc(i.n)+'</button><p>'+esc(i.d)+'</p><div class="ft">'+
   (esg?'<span class="av esgotado">Esgotado</span>':(priceHtml(i)||'<span class="av">'+esc(i.av||'Consulte a loja')+'</span>'))+
-  (esg?'':'<button class="add" data-add="'+i.id+'">Quero esta</button>')+'</div></div></article>';
+  (esg?'':'<button class="add" data-add="'+esc(i.id)+'">Quero esta</button>')+'</div></div></article>';
 };
 
 /* navbar: categorias e acesso ao catálogo completo */
